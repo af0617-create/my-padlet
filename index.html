@@ -526,4 +526,310 @@
         canvas.width = width;
         canvas.height = height;
         canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-        compressedImageBase64 =
+        compressedImageBase64 = canvas.toDataURL('image/jpeg', 0.72);
+        compressedImageName = 'photo_' + Date.now() + '.jpg';
+        const preview = document.getElementById('imgPreview');
+        preview.src = compressedImageBase64;
+        preview.style.display = 'block';
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function toggleRecording() {
+    const btn = document.getElementById('recordBtn');
+    const timerEl = document.getElementById('recordTimer');
+
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      mediaRecorder.stop();
+      clearInterval(recordInterval);
+      btn.classList.remove('recording');
+      btn.innerText = '🎙️ 重新錄音';
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      alert('您的瀏覽器不支援直接錄音，請改用下方「選取音檔」上傳！');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaRecorder = new MediaRecorder(stream);
+      audioChunks = [];
+      recordSeconds = 0;
+      timerEl.innerText = '00:00';
+
+      mediaRecorder.ondataavailable = e => {
+        if (e.data.size > 0) audioChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        const mimeType = mediaRecorder.mimeType || 'audio/webm';
+        const ext = mimeType.includes('mp4') ? 'm4a' : (mimeType.includes('ogg') ? 'ogg' : 'webm');
+        const blob = new Blob(audioChunks, { type: mimeType });
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          audioBase64 = reader.result;
+          audioName = `voice_${Date.now()}.${ext}`;
+          const preview = document.getElementById('audioPreview');
+          preview.src = audioBase64;
+          preview.style.display = 'block';
+          document.getElementById('clearAudioBtn').style.display = 'inline-block';
+        };
+        reader.readAsDataURL(blob);
+        stream.getTracks().forEach(t => t.stop());
+      };
+
+      mediaRecorder.start();
+      btn.classList.add('recording');
+      btn.innerText = '⏹️ 停止錄音';
+      recordInterval = setInterval(() => {
+        recordSeconds++;
+        const m = String(Math.floor(recordSeconds / 60)).padStart(2, '0');
+        const s = String(recordSeconds % 60).padStart(2, '0');
+        timerEl.innerText = `${m}:${s}`;
+        if (recordSeconds >= 120) toggleRecording();
+      }, 1000);
+    } catch (err) {
+      alert('無法啟用麥克風，請確認瀏覽器已允許麥克風權限。');
+    }
+  }
+
+  function handleAudioSelect(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    if (file.size > 6 * 1024 * 1024) {
+      alert('音檔超過 6MB，上傳可能失敗，建議剪短或改用現場錄音喔！');
+      event.target.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      audioBase64 = e.target.result;
+      audioName = file.name.replace(/\s+/g, '_');
+      const preview = document.getElementById('audioPreview');
+      preview.src = audioBase64;
+      preview.style.display = 'block';
+      document.getElementById('clearAudioBtn').style.display = 'inline-block';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearAudio() {
+    audioBase64 = '';
+    audioName = '';
+    document.getElementById('postAudioFile').value = '';
+    const preview = document.getElementById('audioPreview');
+    preview.pause();
+    preview.src = '';
+    preview.style.display = 'none';
+    document.getElementById('clearAudioBtn').style.display = 'none';
+    document.getElementById('recordTimer').innerText = '00:00';
+    const btn = document.getElementById('recordBtn');
+    btn.classList.remove('recording');
+    btn.innerText = '🎙️ 開始錄音';
+  }
+
+  async function submitPost() {
+    const author = document.getElementById('postAuthor').value.trim() || '匿名';
+    const content = document.getElementById('postContent').value.trim();
+    if (!content && !compressedImageBase64 && !audioBase64) {
+      alert('請輸入文字、選擇照片或錄製一段語音！');
+      return;
+    }
+    const btn = document.getElementById('submitPostBtn');
+    btn.disabled = true;
+    btn.innerText = '上傳中...';
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'addPost',
+          boardId: currentBoardId,
+          boardTitle: currentBoard ? currentBoard.title : currentBoardId,
+          column: targetColumn,
+          author,
+          content,
+          color: selectedColor,
+          imageBase64: compressedImageBase64,
+          imageName: compressedImageName,
+          audioBase64,
+          audioName
+        })
+      });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        closePostModal();
+        await fetchData();
+      } else {
+        alert('送出失敗：' + data.message);
+      }
+    } catch (e) {
+      alert('網路錯誤，請再試一次');
+    }
+    btn.disabled = false;
+    btn.innerText = '送出貼文';
+  }
+
+  async function likePost(postId, btn) {
+    btn.disabled = true;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'likePost', postId })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') btn.innerText = `❤️ ${data.likes}`;
+    btn.disabled = false;
+  }
+
+  async function openAdminAuth() {
+    if (isAdmin) {
+      isAdmin = false;
+      adminPassword = '';
+      document.getElementById('adminToggleBtn').innerText = '🔒 老師管理';
+      document.getElementById('adminToggleBtn').classList.remove('active');
+      document.getElementById('boardMgrBtn').style.display = 'none';
+      document.getElementById('hideToggleBtn').style.display = 'none';
+      renderBoard();
+      return;
+    }
+    const pwd = prompt('請輸入老師管理密碼（預設 1234）：');
+    if (!pwd) return;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'checkAdmin', password: pwd })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      isAdmin = true;
+      adminPassword = pwd;
+      document.getElementById('adminToggleBtn').innerText = '🔓 登出管理';
+      document.getElementById('adminToggleBtn').classList.add('active');
+      document.getElementById('boardMgrBtn').style.display = 'inline-block';
+      renderBoard();
+    } else {
+      alert('密碼錯誤！');
+    }
+  }
+
+  async function deletePost(postId) {
+    if (!confirm('確定要刪除這張便利貼嗎？')) return;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'deletePost', password: adminPassword, postId })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') fetchData();
+  }
+
+  async function toggleBoardHide() {
+    const newState = !currentBoard.isHidden;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'toggleHide', password: adminPassword, boardId: currentBoardId, isHidden: newState })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') fetchData();
+  }
+
+  const themeLabels = { morandi: '莫蘭迪', cork: '軟木塞', mint: '森林薄荷', dark: '星空深色' };
+
+  function openBoardManager() {
+    const list = document.getElementById('boardList');
+    list.innerHTML = '';
+    allBoards.forEach(b => {
+      const div = document.createElement('div');
+      div.className = 'board-list-item';
+      div.innerHTML = `
+        <div>
+          <strong>${escapeHtml(b.title)}</strong> <span style="font-size:0.75rem;color:#6b7280;">[${themeLabels[b.theme] || '莫蘭迪'}]</span><br>
+          <span style="font-size:0.78rem;color:#6b7280;">代號：${escapeHtml(b.id)} ｜ 分欄：${escapeHtml(b.columns.join(', '))}</span>
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button onclick="switchBoard('${escapeJs(b.id)}')">開啟</button>
+          <button onclick="fillEditBoard('${escapeJs(b.id)}')">編輯</button>
+        </div>
+      `;
+      list.appendChild(div);
+    });
+    document.getElementById('adminModal').classList.add('open');
+  }
+
+  function fillEditBoard(id) {
+    const b = allBoards.find(x => x.id === id);
+    if (!b) return;
+    document.getElementById('editBoardId').value = b.id;
+    document.getElementById('editBoardTitle').value = b.title;
+    document.getElementById('editBoardCols').value = b.columns.join(',');
+    document.getElementById('editBoardTheme').value = b.theme || 'morandi';
+  }
+
+  function switchBoard(id) {
+    const newUrl = `${window.location.pathname}?board=${encodeURIComponent(id)}`;
+    window.history.pushState({}, '', newUrl);
+    currentBoardId = id;
+    closeModal('adminModal');
+    fetchData();
+  }
+
+  async function saveBoard() {
+    const id = document.getElementById('editBoardId').value.trim();
+    const title = document.getElementById('editBoardTitle').value.trim();
+    const columns = document.getElementById('editBoardCols').value.trim();
+    const theme = document.getElementById('editBoardTheme').value;
+    if (!id || !title || !columns) {
+      alert('請填寫代號、標題與分欄！');
+      return;
+    }
+    const existing = allBoards.find(x => x.id === id);
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'saveBoard',
+        password: adminPassword,
+        id, title, columns, theme,
+        isHidden: existing ? existing.isHidden : false
+      })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      currentBoardId = data.id;
+      window.history.pushState({}, '', `${window.location.pathname}?board=${encodeURIComponent(data.id)}`);
+      await fetchData();
+      openBoardManager();
+      alert('看板已儲存！');
+    } else {
+      alert(data.message);
+    }
+  }
+
+  function openQRModal() {
+    const boardUrl = `${window.location.origin}${window.location.pathname}?board=${encodeURIComponent(currentBoardId)}`;
+    document.getElementById('qrTitle').innerText = currentBoard ? currentBoard.title : '掃描加入';
+    document.getElementById('qrImage').src = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(boardUrl)}`;
+    document.getElementById('qrUrlText').innerText = boardUrl;
+    document.getElementById('qrModal').classList.add('open');
+  }
+
+  function copyBoardUrl() {
+    navigator.clipboard.writeText(document.getElementById('qrUrlText').innerText);
+    alert('已複製看板連結！');
+  }
+
+  function openLightbox(url) {
+    document.getElementById('lightboxImg').src = url;
+    document.getElementById('lightboxModal').classList.add('open');
+  }
+
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+  function setStatus(txt) { document.getElementById('statusText').innerText = txt; }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+  function escapeJs(s) { return String(s).replace(/'/g, "\\'"); }
+
+  fetchData();
+  setInterval(fetchData, 15000);
+</script>
+</body>
+</html>
