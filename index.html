@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班級互動牆</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --surface: #ffffff;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    /* Header */
+    header {
+      background: var(--surface);
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .title-area { display: flex; align-items: center; gap: 10px; }
+    .title-area h1 { margin: 0; font-size: 1.25rem; }
+    .badge { font-size: 0.75rem; padding: 3px 8px; border-radius: 99px; background: #fee2e2; color: #b91c1c; font-weight: 600; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: 0.15s;
+    }
+    button:hover { background: #f9fafb; }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button.primary:hover { background: var(--primary-hover); }
+    button.danger { background: #ef4444; color: #fff; border-color: #ef4444; }
+    button.active { background: #dbeafe; border-color: #93c5fd; color: #1e40af; }
+
+    /* Board Grid */
+    .board {
+      display: flex;
+      gap: 16px;
+      padding: 20px;
+      overflow-x: auto;
+      min-height: calc(100vh - 65px);
+      align-items: flex-start;
+    }
+    .column {
+      background: #e5e7eb80;
+      border-radius: 12px;
+      min-width: 280px;
+      max-width: 320px;
+      flex: 1;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .col-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      padding: 4px 6px;
+      font-size: 1rem;
+    }
+    .add-btn {
+      width: 100%;
+      border: 1.5px dashed #9ca3af;
+      background: #ffffff99;
+      color: #4b5563;
+      padding: 8px;
+      border-radius: 8px;
+    }
+    .add-btn:hover { background: #fff; border-color: var(--primary); color: var(--primary); }
+
+    /* Card */
+    .card {
+      padding: 12px;
+      border-radius: 10px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+      word-break: break-word;
+    }
+    .card-author { font-size: 0.8rem; font-weight: 700; color: #374151; }
+    .card-content { font-size: 0.95rem; line-height: 1.45; white-space: pre-wrap; }
+    .card-img { width: 100%; border-radius: 8px; cursor: zoom-in; max-height: 220px; object-fit: cover; }
+    .card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+    .like-btn {
+      background: #ffffffaa;
+      border: 1px solid #00000015;
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-size: 0.82rem;
+    }
+    .del-btn {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: none;
+      padding: 3px 8px;
+      font-size: 0.78rem;
+      border-radius: 6px;
+    }
+
+    /* Hidden placeholder */
+    .hidden-notice {
+      text-align: center;
+      padding: 24px 12px;
+      color: var(--muted);
+      font-size: 0.9rem;
+      background: #ffffff80;
+      border-radius: 8px;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 460px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    }
+    .modal h2 { margin: 0 0 14px; font-size: 1.15rem; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 4px; }
+    .form-group input[type="text"], .form-group input[type="password"], .form-group textarea {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    .color-picker { display: flex; gap: 8px; }
+    .color-dot {
+      width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+      border: 2px solid transparent;
+    }
+    .color-dot.selected { border-color: #111827; transform: scale(1.1); }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    /* Board List in Admin */
+    .board-list-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    #qrImage { display: block; margin: 12px auto; max-width: 240px; border-radius: 8px; border: 1px solid var(--border); }
+    #imgPreview { max-width: 100%; max-height: 160px; border-radius: 8px; margin-top: 8px; display: none; }
+    .loading-bar { font-size: 0.8rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="title-area">
+    <h1 id="boardTitle">載入中...</h1>
+    <span id="hiddenBadge" class="badge" style="display:none;">隱藏討論中</span>
+    <span id="statusText" class="loading-bar"></span>
+  </div>
+  <div class="actions">
+    <button onclick="fetchData()" title="重新整理">🔄 更新</button>
+    <button onclick="openQRModal()">📱 QR Code</button>
+    <button id="adminToggleBtn" onclick="openAdminAuth()">🔒 老師管理</button>
+    <button id="boardMgrBtn" onclick="openBoardManager()" style="display:none;">🗂️ 看板總控台</button>
+    <button id="hideToggleBtn" onclick="toggleBoardHide()" style="display:none;"></button>
+  </div>
+</header>
+
+<main id="boardContainer" class="board"></main>
+
+<!-- 新增貼文 Modal -->
+<div id="postModal" class="modal-backdrop">
+  <div class="modal">
+    <h2 id="postModalTitle">新增貼文</h2>
+    <div class="form-group">
+      <label>暱稱 / 組別</label>
+      <input type="text" id="postAuthor" placeholder="例如：小華 或 05" />
+    </div>
+    <div class="form-group">
+      <label>內容</label>
+      <textarea id="postContent" rows="4" placeholder="寫下你的想法..."></textarea>
+    </div>
+    <div class="form-group">
+      <label>📷 上傳照片（自動壓縮，免等待）</label>
+      <input type="file" id="postImage" accept="image/*" onchange="handleImageSelect(event)" />
+      <img id="imgPreview" />
+    </div>
+    <div class="form-group">
+      <label>便利貼顏色</label>
+      <div class="color-picker" id="colorPicker">
+        <div class="color-dot selected" data-color="#fef3c7" style="background:#fef3c7;"></div>
+        <div class="color-dot" data-color="#fce7f3" style="background:#fce7f3;"></div>
+        <div class="color-dot" data-color="#dbeafe" style="background:#dbeafe;"></div>
+        <div class="color-dot" data-color="#dcfce7" style="background:#dcfce7;"></div>
+        <div class="color-dot" data-color="#f3e8ff" style="background:#f3e8ff;"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('postModal')">取消</button>
+      <button class="primary" id="submitPostBtn" onclick="submitPost()">送出貼文</button>
+    </div>
+  </div>
+</div>
+
+<!-- 老師總控台 Modal -->
+<div id="adminModal" class="modal-backdrop">
+  <div class="modal">
+    <h2>🗂️ 看板總控台（所有班級）</h2>
+    <div id="boardList"></div>
+    <hr style="border:none;border-top:1px solid var(--border);margin:16px 0;" />
+    <h3 style="margin:0 0 10px;font-size:1rem;">＋ 新增 / 修改看板</h3>
+    <div class="form-group">
+      <label>看板代號（英文或數字，會用在網址 ?board=...）</label>
+      <input type="text" id="editBoardId" placeholder="例如：pbl-1220" />
+    </div>
+    <div class="form-group">
+      <label>看板標題</label>
+      <input type="text" id="editBoardTitle" placeholder="例如：12/20 線上教師 PBL 研習" />
+    </div>
+    <div class="form-group">
+      <label>分欄標題（用逗號隔開，隨時可增減）</label>
+      <input type="text" id="editBoardCols" placeholder="第一組,第二組,第三組,第四組" />
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('adminModal')">關閉</button>
+      <button class="primary" onclick="saveBoard()">儲存看板</button>
+    </div>
+  </div>
+</div>
+
+<!-- QR Code Modal -->
+<div id="qrModal" class="modal-backdrop">
+  <div class="modal" style="text-align:center;">
+    <h2 id="qrTitle">掃描加入看板</h2>
+    <img id="qrImage" src="" alt="QR Code" />
+    <p id="qrUrlText" style="font-size:0.8rem;color:var(--muted);word-break:break-all;"></p>
+    <div class="modal-footer" style="justify-content:center;">
+      <button onclick="copyBoardUrl()">複製連結</button>
+      <button class="primary" onclick="closeModal('qrModal')">關閉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 圖片放大 Modal -->
+<div id="lightboxModal" class="modal-backdrop" onclick="closeModal('lightboxModal')">
+  <img id="lightboxImg" style="max-width:95vw;max-height:92vh;border-radius:10px;" />
+</div>
+
+<script>
+  // ===== 請將下方網址換成你的 Google Apps Script 網頁應用程式網址 =====
+  const API_URL = 'https://script.google.com/macros/s/AKfycbx2mbH7l5JqYQTa_OfAN-_C5PXl9E3ty-sYPq9o4FR8XlUiOmoskjzSbliwx1hiQy-l/exec';
+
+  const urlParams = new URLSearchParams(window.location.search);
+  let currentBoardId = urlParams.get('board') || 'demo';
+  let allBoards = [];
+  let allPosts = [];
+  let currentBoard = null;
+  let adminPassword = '';
+  let isAdmin = false;
+  let targetColumn = '';
+  let selectedColor = '#fef3c7';
+  let compressedImageBase64 = '';
+  let compressedImageName = '';
+
+  // 初始化顏色選擇
+  document.querySelectorAll('.color-dot').forEach(dot => {
+    dot.onclick = () => {
+      document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('selected'));
+      dot.classList.add('selected');
+      selectedColor = dot.dataset.color;
+    };
+  });
+
+  // 取得資料
+  async function fetchData() {
+    setStatus('同步中...');
+    try {
+      const res = await fetch(`${API_URL}?action=getData&board=${encodeURIComponent(currentBoardId)}`);
+      const data = await res.json();
+      if (data.status === 'ok') {
+        allBoards = data.boards;
+        allPosts = data.posts;
+        currentBoard = allBoards.find(b => b.id === currentBoardId) || allBoards[0];
+        if (currentBoard) currentBoardId = currentBoard.id;
+        renderBoard();
+        setStatus('已同步 ' + new Date().toLocaleTimeString());
+      }
+    } catch (e) {
+      setStatus('連線失敗，請檢查 API_URL');
+    }
+  }
+
+  function renderBoard() {
+    if (!currentBoard) {
+      document.getElementById('boardTitle').innerText = '找不到看板';
+      return;
+    }
+    document.getElementById('boardTitle').innerText = currentBoard.title;
+    document.title = currentBoard.title;
+    document.getElementById('hiddenBadge').style.display = currentBoard.isHidden ? 'inline-block' : 'none';
+
+    const hideBtn = document.getElementById('hideToggleBtn');
+    if (isAdmin) {
+      hideBtn.style.display = 'inline-block';
+      hideBtn.innerText = currentBoard.isHidden ? '👁️ 立即揭曉內容' : '🙈 隱藏別組內容';
+    }
+
+    const container = document.getElementById('boardContainer');
+    container.innerHTML = '';
+
+    currentBoard.columns.forEach(colName => {
+      const colDiv = document.createElement('div');
+      colDiv.className = 'column';
+
+      const colPosts = allPosts.filter(p => p.column === colName);
+      colDiv.innerHTML = `
+        <div class="col-header">
+          <span>${escapeHtml(colName)}</span>
+          <span style="font-size:0.8rem;color:var(--muted);">${colPosts.length}</span>
+        </div>
+        <button class="add-btn" onclick="openPostModal('${escapeJs(colName)}')">＋ 新增便利貼</button>
+      `;
+
+      if (currentBoard.isHidden && !isAdmin) {
+        const notice = document.createElement('div');
+        notice.className = 'hidden-notice';
+        notice.innerHTML = `目前共有 <b>${colPosts.length}</b> 張便利貼<br>等待老師統一揭曉 🔒`;
+        colDiv.appendChild(notice);
+      } else {
+        colPosts.forEach(post => {
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.style.background = post.color || '#fef3c7';
+          card.innerHTML = `
+            <div class="card-author">${escapeHtml(post.author)}</div>
+            ${post.content ? `<div class="card-content">${escapeHtml(post.content)}</div>` : ''}
+            ${post.imageUrl ? `<img class="card-img" src="${post.imageUrl}" onclick="openLightbox('${post.imageUrl}')" loading="lazy" />` : ''}
+            <div class="card-footer">
+              <button class="like-btn" onclick="likePost('${post.id}', this)">❤️ ${post.likes}</button>
+              ${isAdmin ? `<button class="del-btn" onclick="deletePost('${post.id}')">🗑️ 刪除</button>` : ''}
+            </div>
+          `;
+          colDiv.appendChild(card);
+        });
+      }
+      container.appendChild(colDiv);
+    });
+  }
+
+  // ===== 新增貼文與前端自動壓縮圖片 =====
+  function openPostModal(colName) {
+    targetColumn = colName;
+    document.getElementById('postModalTitle').innerText = `新增貼文至「${colName}」`;
+    document.getElementById('postContent').value = '';
+    document.getElementById('postImage').value = '';
+    document.getElementById('imgPreview').style.display = 'none';
+    compressedImageBase64 = '';
+    compressedImageName = '';
+    document.getElementById('postModal').classList.add('open');
+  }
+
+  function handleImageSelect(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        const maxWidth = 800;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxWidth) {
+          height = Math.round(height * maxWidth / width);
+          width = maxWidth;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+        compressedImageBase64 = canvas.toDataURL('image/jpeg', 0.72);
+        compressedImageName = 'photo_' + Date.now() + '.jpg';
+        const preview = document.getElementById('imgPreview');
+        preview.src = compressedImageBase64;
+        preview.style.display = 'block';
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function submitPost() {
+    const author = document.getElementById('postAuthor').value.trim() || '匿名';
+    const content = document.getElementById('postContent').value.trim();
+    if (!content && !compressedImageBase64) {
+      alert('請輸入文字或選擇照片！');
+      return;
+    }
+    const btn = document.getElementById('submitPostBtn');
+    btn.disabled = true;
+    btn.innerText = '上傳中...';
+
+    try {
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'addPost',
+          boardId: currentBoardId,
+          boardTitle: currentBoard ? currentBoard.title : currentBoardId,
+          column: targetColumn,
+          author,
+          content,
+          color: selectedColor,
+          imageBase64: compressedImageBase64,
+          imageName: compressedImageName
+        })
+      });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        closeModal('postModal');
+        await fetchData();
+      } else {
+        alert('送出失敗：' + data.message);
+      }
+    } catch (e) {
+      alert('網路錯誤，請再試一次');
+    }
+    btn.disabled = false;
+    btn.innerText = '送出貼文';
+  }
+
+  async function likePost(postId, btn) {
+    btn.disabled = true;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'likePost', postId })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') btn.innerText = `❤️ ${data.likes}`;
+    btn.disabled = false;
+  }
+
+  // ===== 老師管理功能 =====
+  async function openAdminAuth() {
+    if (isAdmin) {
+      isAdmin = false;
+      adminPassword = '';
+      document.getElementById('adminToggleBtn').innerText = '🔒 老師管理';
+      document.getElementById('adminToggleBtn').classList.remove('active');
+      document.getElementById('boardMgrBtn').style.display = 'none';
+      document.getElementById('hideToggleBtn').style.display = 'none';
+      renderBoard();
+      return;
+    }
+    const pwd = prompt('請輸入老師管理密碼（預設 1234）：');
+    if (!pwd) return;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'checkAdmin', password: pwd })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      isAdmin = true;
+      adminPassword = pwd;
+      document.getElementById('adminToggleBtn').innerText = '🔓 登出管理';
+      document.getElementById('adminToggleBtn').classList.add('active');
+      document.getElementById('boardMgrBtn').style.display = 'inline-block';
+      renderBoard();
+    } else {
+      alert('密碼錯誤！');
+    }
+  }
+
+  async function deletePost(postId) {
+    if (!confirm('確定要刪除這張便利貼嗎？')) return;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'deletePost', password: adminPassword, postId })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') fetchData();
+  }
+
+  async function toggleBoardHide() {
+    const newState = !currentBoard.isHidden;
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'toggleHide', password: adminPassword, boardId: currentBoardId, isHidden: newState })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') fetchData();
+  }
+
+  function openBoardManager() {
+    const list = document.getElementById('boardList');
+    list.innerHTML = '';
+    allBoards.forEach(b => {
+      const div = document.createElement('div');
+      div.className = 'board-list-item';
+      div.innerHTML = `
+        <div>
+          <strong>${escapeHtml(b.title)}</strong><br>
+          <span style="font-size:0.78rem;color:var(--muted);">代號：${escapeHtml(b.id)} ｜ 分欄：${escapeHtml(b.columns.join(', '))}</span>
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button onclick="switchBoard('${escapeJs(b.id)}')">開啟</button>
+          <button onclick="fillEditBoard('${escapeJs(b.id)}')">編輯</button>
+        </div>
+      `;
+      list.appendChild(div);
+    });
+    document.getElementById('adminModal').classList.add('open');
+  }
+
+  function fillEditBoard(id) {
+    const b = allBoards.find(x => x.id === id);
+    if (!b) return;
+    document.getElementById('editBoardId').value = b.id;
+    document.getElementById('editBoardTitle').value = b.title;
+    document.getElementById('editBoardCols').value = b.columns.join(',');
+  }
+
+  function switchBoard(id) {
+    const newUrl = `${window.location.pathname}?board=${encodeURIComponent(id)}`;
+    window.history.pushState({}, '', newUrl);
+    currentBoardId = id;
+    closeModal('adminModal');
+    fetchData();
+  }
+
+  async function saveBoard() {
+    const id = document.getElementById('editBoardId').value.trim();
+    const title = document.getElementById('editBoardTitle').value.trim();
+    const columns = document.getElementById('editBoardCols').value.trim();
+    if (!id || !title || !columns) {
+      alert('請填寫代號、標題與分欄！');
+      return;
+    }
+    const existing = allBoards.find(x => x.id === id);
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'saveBoard',
+        password: adminPassword,
+        id, title, columns,
+        isHidden: existing ? existing.isHidden : false
+      })
+    });
+    const data = await res.json();
+    if (data.status === 'ok') {
+      currentBoardId = data.id;
+      window.history.pushState({}, '', `${window.location.pathname}?board=${encodeURIComponent(data.id)}`);
+      await fetchData();
+      openBoardManager();
+      alert('看板已儲存！');
+    } else {
+      alert(data.message);
+    }
+  }
+
+  // ===== QR Code 與輔助 =====
+  function openQRModal() {
+    const boardUrl = `${window.location.origin}${window.location.pathname}?board=${encodeURIComponent(currentBoardId)}`;
+    document.getElementById('qrTitle').innerText = currentBoard ? currentBoard.title : '掃描加入';
+    document.getElementById('qrImage').src = `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(boardUrl)}`;
+    document.getElementById('qrUrlText').innerText = boardUrl;
+    document.getElementById('qrModal').classList.add('open');
+  }
+
+  function copyBoardUrl() {
+    navigator.clipboard.writeText(document.getElementById('qrUrlText').innerText);
+    alert('已複製看板連結！');
+  }
+
+  function openLightbox(url) {
+    document.getElementById('lightboxImg').src = url;
+    document.getElementById('lightboxModal').classList.add('open');
+  }
+
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+  function setStatus(txt) { document.getElementById('statusText').innerText = txt; }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+  function escapeJs(s) { return String(s).replace(/'/g, "\\'"); }
+
+  // 啟動並每 15 秒自動同步一次
+  fetchData();
+  setInterval(fetchData, 15000);
+</script>
+</body>
+</html>
