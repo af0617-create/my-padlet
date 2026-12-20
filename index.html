@@ -160,13 +160,17 @@
     .card-content { font-size: 0.95rem; line-height: 1.45; white-space: pre-wrap; }
     .card-img { width: 100%; border-radius: 8px; cursor: zoom-in; max-height: 220px; object-fit: cover; }
     .audio-box {
-      background: rgba(255,255,255,0.65);
-      padding: 6px;
-      border-radius: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
+      ${post.audioUrl ? (() => {
+              const idMatch = post.audioUrl.match(/id=([^&]+)/);
+              const embedUrl = idMatch ? `https://drive.google.com/file/d/${idMatch[1]}/preview` : post.audioUrl;
+              const viewUrl = idMatch ? `https://drive.google.com/file/d/${idMatch[1]}/view` : post.audioUrl;
+              return `
+                <div class="audio-box">
+                  <iframe src="${embedUrl}" width="100%" height="58" style="border:none;border-radius:6px;" allow="autoplay"></iframe>
+                  <a class="audio-ext" href="${viewUrl}" target="_blank" rel="noopener">🔊 外開播放</a>
+                </div>
+              `;
+            })() : ''}
     .audio-box audio { width: 100%; height: 34px; }
     .audio-ext { font-size: 0.75rem; color: #2563eb; text-decoration: none; align-self: flex-end; }
     .audio-ext:hover { text-decoration: underline; }
